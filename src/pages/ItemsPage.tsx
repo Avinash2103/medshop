@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useT } from "../i18n/I18nProvider";
 import { hasDatabase } from "../db";
+import { useAuth } from "../app/AuthContext";
 import { countItems, listItems } from "../db/masters";
 import type { ItemSearchRow } from "../db/types";
 import { formatPaise } from "../lib/money";
@@ -16,6 +17,7 @@ const LIMIT = 200;
 export function ItemsPage() {
   const { t } = useT();
   const navigate = useNavigate();
+  const { can } = useAuth();
   const inputRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<ItemSearchRow[] | null>(null);
@@ -53,17 +55,17 @@ export function ItemsPage() {
   useEffect(() => {
     function onKey(e: globalThis.KeyboardEvent) {
       if (!e.altKey) return;
-      if (e.key === "n" || e.key === "N") {
+      if ((e.key === "n" || e.key === "N") && can("item.edit")) {
         e.preventDefault();
         navigate("/stock/items/new");
-      } else if (e.key === "i" || e.key === "I") {
+      } else if ((e.key === "i" || e.key === "I") && can("import.data")) {
         e.preventDefault();
         navigate("/import");
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [navigate]);
+  }, [navigate, can]);
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (!rows?.length) return;
@@ -86,12 +88,16 @@ export function ItemsPage() {
         sub={t("itemsCount", { n: total })}
         actions={
           <>
-            <Button onClick={() => navigate("/import")} kbd="Alt+I">
-              {t("importData")}
-            </Button>
-            <Button kind="primary" onClick={() => navigate("/stock/items/new")} kbd="Alt+N">
-              {t("newMedicine")}
-            </Button>
+            {can("import.data") && (
+              <Button onClick={() => navigate("/import")} kbd="Alt+I">
+                {t("importData")}
+              </Button>
+            )}
+            {can("item.edit") && (
+              <Button kind="primary" onClick={() => navigate("/stock/items/new")} kbd="Alt+N">
+                {t("newMedicine")}
+              </Button>
+            )}
           </>
         }
       />

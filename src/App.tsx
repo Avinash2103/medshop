@@ -4,6 +4,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { I18nProvider } from "./i18n/I18nProvider";
 import type { Lang } from "./i18n/strings";
 import { SettingsProvider, nearDaysOf, useSettings, type AppSettings } from "./app/SettingsContext";
+import { AuthProvider, useAuth } from "./app/AuthContext";
+import { LoginScreen, RegisterAdmin } from "./pages/auth/AuthScreens";
+import { UsersPage } from "./pages/UsersPage";
+import { AccountPage } from "./pages/AccountPage";
+import { Guard } from "./components/Guard";
+import { adminExists } from "./db/users";
 import { AppShell } from "./components/AppShell";
 import { Home } from "./pages/Home";
 import { ItemsPage } from "./pages/ItemsPage";
@@ -53,11 +59,28 @@ export default function App() {
   return (
     <SettingsProvider initial={boot.settings}>
       <I18nProvider initial={lang}>
-        <HashRouter>
-          <AppRoutes />
-        </HashRouter>
+        <AuthProvider>
+          <AuthGate />
+        </AuthProvider>
       </I18nProvider>
     </SettingsProvider>
+  );
+}
+
+/** No admin yet → create one. Not logged in → login screen. Otherwise the app. */
+function AuthGate() {
+  const { user } = useAuth();
+  const [hasAdmin, setHasAdmin] = useState<boolean | null>(hasDatabase() ? null : true);
+  useEffect(() => {
+    if (hasDatabase()) adminExists().then(setHasAdmin).catch(() => setHasAdmin(true));
+  }, []);
+  if (hasAdmin === null) return <div className="grid min-h-screen place-items-center text-ink-soft">MedShop…</div>;
+  if (!hasAdmin) return <RegisterAdmin onDone={() => setHasAdmin(true)} />;
+  if (!user) return <LoginScreen />;
+  return (
+    <HashRouter>
+      <AppRoutes />
+    </HashRouter>
   );
 }
 
@@ -75,21 +98,23 @@ function AppRoutes() {
     <Routes>
       <Route element={<AppShell shopName={settings.shop_name ?? ""} />}>
         <Route index element={<Home nearDays={nearDays} />} />
-        <Route path="bill" element={<BillingPage />} />
-        <Route path="bills" element={<BillsPage />} />
-        <Route path="bills/:id" element={<BillViewPage />} />
-        <Route path="purchase" element={<PurchasePage />} />
-        <Route path="purchases" element={<PurchasesPage />} />
-        <Route path="purchases/:id" element={<PurchaseViewPage />} />
-        <Route path="stock" element={<ItemsPage />} />
-        <Route path="stock/items/:id" element={<ItemEditPage />} />
-        <Route path="low-stock" element={<LowStockPage />} />
-        <Route path="suppliers" element={<PartiesPage table="suppliers" />} />
-        <Route path="customers" element={<PartiesPage table="customers" />} />
-        <Route path="import" element={<ImportPage />} />
-        <Route path="expiry" element={<ExpiryPage />} />
-        <Route path="reports" element={<ReportsPage />} />
-        <Route path="settings" element={<SettingsPage />} />
+        <Route path="bill" element={<Guard><BillingPage /></Guard>} />
+        <Route path="bills" element={<Guard><BillsPage /></Guard>} />
+        <Route path="bills/:id" element={<Guard><BillViewPage /></Guard>} />
+        <Route path="purchase" element={<Guard><PurchasePage /></Guard>} />
+        <Route path="purchases" element={<Guard><PurchasesPage /></Guard>} />
+        <Route path="purchases/:id" element={<Guard><PurchaseViewPage /></Guard>} />
+        <Route path="stock" element={<Guard><ItemsPage /></Guard>} />
+        <Route path="stock/items/:id" element={<Guard><ItemEditPage /></Guard>} />
+        <Route path="low-stock" element={<Guard><LowStockPage /></Guard>} />
+        <Route path="suppliers" element={<Guard><PartiesPage table="suppliers" /></Guard>} />
+        <Route path="customers" element={<Guard><PartiesPage table="customers" /></Guard>} />
+        <Route path="import" element={<Guard><ImportPage /></Guard>} />
+        <Route path="expiry" element={<Guard><ExpiryPage /></Guard>} />
+        <Route path="reports" element={<Guard><ReportsPage /></Guard>} />
+        <Route path="settings" element={<Guard><SettingsPage /></Guard>} />
+        <Route path="users" element={<Guard><UsersPage /></Guard>} />
+        <Route path="account" element={<AccountPage />} />
         <Route path="*" element={<Home nearDays={nearDays} />} />
       </Route>
     </Routes>

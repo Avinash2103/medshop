@@ -97,6 +97,7 @@ export interface SaleHeader {
   cancel_reason: string | null;
   returned_paise: number;
   line_count: number;
+  user_name: string | null;
 }
 
 const SALE_HEADER = `
@@ -106,7 +107,8 @@ const SALE_HEADER = `
          s.doctor_name, s.payment_mode, s.taxable_paise, s.gst_paise, s.discount_paise, s.round_off_paise, s.total_paise,
          s.status, s.cancel_reason,
          COALESCE((SELECT SUM(total_paise) FROM returns r WHERE r.ref_sale_id = s.id AND r.type = 'SALE_RETURN'), 0) AS returned_paise,
-         (SELECT COUNT(*) FROM sale_lines WHERE sale_id = s.id) AS line_count
+         (SELECT COUNT(*) FROM sale_lines WHERE sale_id = s.id) AS line_count,
+         (SELECT display_name FROM users WHERE id = s.user_id) AS user_name
   FROM sales s LEFT JOIN customers c ON c.id = s.customer_id`;
 
 export async function listSales(from: string, to: string, q: string): Promise<SaleHeader[]> {

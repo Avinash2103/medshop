@@ -3,6 +3,16 @@ import { getDb } from "./index";
 
 export type SqlParam = string | number | null;
 
+// Who is logged in. Every write records it: statements write `:uid` where the user id goes.
+let sessionUserId = 1;
+export function setSessionUser(id: number) {
+  if (!Number.isInteger(id) || id <= 0) throw new Error("bad user id");
+  sessionUserId = id;
+}
+export function getSessionUser(): number {
+  return sessionUserId;
+}
+
 /**
  * Collects statements and runs them all in ONE transaction on the Rust side
  * (src-tauri/src/batch.rs). Either every statement is saved or none is.
@@ -18,7 +28,9 @@ export class Batch {
   private index = new Map<string, number>();
   private steps: [number, SqlParam[]][] = [];
 
-  add(sql: string, params: SqlParam[] = []): this {
+  add(rawSql: string, params: SqlParam[] = []): this {
+    // The id is a validated integer, so placing it in the text is safe.
+    const sql = rawSql.replaceAll(":uid", String(sessionUserId));
     let i = this.index.get(sql);
     if (i === undefined) {
       i = this.sqls.length;

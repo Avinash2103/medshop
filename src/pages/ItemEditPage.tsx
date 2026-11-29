@@ -13,6 +13,7 @@ import { useFormKeys } from "../hooks/useFormKeys";
 import { setLeaveGuard } from "../hooks/leaveGuard";
 import { Banner, Button, Field, PageHeader, Select, TextInput } from "../components/Form";
 import { planAdjustment } from "../lib/ops/stockOps";
+import { useAuth } from "../app/AuthContext";
 
 const UNITS = ["TAB", "CAP", "BTL", "TUBE", "PCS", "ML", "GM", "AMP", "VIAL", "SACHET", "KIT"];
 const SCHEDULES: { v: Schedule; k: StringKey }[] = [
@@ -52,6 +53,8 @@ export function ItemEditPage() {
   const [saving, setSaving] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const { can } = useAuth();
+  const mayEdit = can("item.edit");
   const [adjusting, setAdjusting] = useState<number | null>(null);
   const [counted, setCounted] = useState("");
   const [adjReason, setAdjReason] = useState("");
@@ -101,6 +104,7 @@ export function ItemEditPage() {
   const set = <K extends keyof ItemForm>(k: K, v: ItemForm[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   async function save() {
+    if (!mayEdit) return;
     setShowErrors(true);
     if (saving || invalid.name || invalid.packSize || !hasDatabase()) return;
     setSaving(true);
@@ -118,7 +122,8 @@ export function ItemEditPage() {
     }
   }
 
-  const { onFormKeyDown, leaveWarning } = useFormKeys({ dirty, onSave: save });
+  const { onFormKeyDown, leaveWarning } = useFormKeys({ dirty: dirty && mayEdit, onSave: save });
+  if (!id && !mayEdit) return <p role="alert" className="rounded-xl border border-line bg-card p-10 text-center">{t("noAccessText")}</p>;
   const today = isoDate();
 
   return (
@@ -131,9 +136,11 @@ export function ItemEditPage() {
             <Button onClick={() => navigate("/stock")} kbd="Esc">
               {t("cancel")}
             </Button>
-            <Button kind="primary" onClick={save} disabled={saving} kbd="Ctrl+S">
-              {t("save")}
-            </Button>
+            {mayEdit && (
+              <Button kind="primary" onClick={save} disabled={saving} kbd="Ctrl+S">
+                {t("save")}
+              </Button>
+            )}
           </>
         }
       />
@@ -143,7 +150,9 @@ export function ItemEditPage() {
         {error && <Banner tone="bad">{error}</Banner>}
       </div>
 
-      <form onKeyDown={onFormKeyDown} onSubmit={(e) => e.preventDefault()} className="mt-3 grid grid-cols-12 gap-4 rounded-xl border border-line bg-card p-5">
+      {!mayEdit && <div className="mt-3"><Banner tone="info">{t("readOnly")}</Banner></div>}
+      <form onKeyDown={onFormKeyDown} onSubmit={(e) => e.preventDefault()} className="mt-3 rounded-xl border border-line bg-card p-5">
+      <fieldset disabled={!mayEdit} className="grid grid-cols-12 gap-4">
         <Field label={t("fName")} htmlFor="name" required className="col-span-12 lg:col-span-6" error={showErrors && invalid.name ? t("imp_NAME_MISSING") : null}>
           <TextInput id="name" ref={nameRef} value={form.name} onChange={(e) => set("name", e.target.value.toUpperCase())} aria-invalid={showErrors && invalid.name} maxLength={120} />
         </Field>
@@ -216,6 +225,7 @@ export function ItemEditPage() {
         <Field label={t("fReorder")} htmlFor="reorder" className="col-span-12 lg:col-span-4" hint={t("hintReorder")}>
           <TextInput id="reorder" inputMode="numeric" value={String(form.reorderPacks)} onChange={(e) => set("reorderPacks", Number(e.target.value.replace(/\D/g, "")) || 0)} />
         </Field>
+      </fieldset>
       </form>
 
       {id && (
@@ -256,7 +266,7 @@ export function ItemEditPage() {
                                 className="h-9 w-44 rounded-md border border-line px-2" />
                               <Button kind="primary" onClick={() => saveAdjustment(b)} disabled={counted === ""}>{t("adjustSave")}</Button>
                             </span>
-                          ) : (
+                          ) : can("stock.adjust") && (
                             <button type="button" className="text-sm text-brand hover:underline" onClick={() => { setAdjusting(b.id); setCounted(String(b.qty_units)); setAdjReason(""); setAdjMsg(null); }}>
                               {t("adjust")}
                             </button>

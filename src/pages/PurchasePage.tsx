@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useT } from "../i18n/I18nProvider";
 import type { StringKey } from "../i18n/strings";
 import { hasDatabase } from "../db";
+import { useAuth } from "../app/AuthContext";
 import { searchItems } from "../db/repo";
 import { itemBasics, lastPurchase, latestBatch, supplierList, type SupplierLite } from "../db/ops";
 import type { ItemSearchRow } from "../db/types";
@@ -52,6 +53,7 @@ function toLine(r: Row): PurchaseLine {
 export function PurchasePage() {
   const { t } = useT();
   const navigate = useNavigate();
+  const { can } = useAuth();
   const searchRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLTableSectionElement>(null);
   const [suppliers, setSuppliers] = useState<SupplierLite[]>([]);
@@ -186,7 +188,7 @@ export function PurchasePage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={t("purchase")} actions={<><Link to="/purchases" className="self-center text-brand hover:underline">{t("purchases")} →</Link><Button kind="primary" onClick={save} disabled={saving || rows.length === 0} kbd="Ctrl+S">{t("savePurchase")}</Button></>} />
+      <PageHeader title={t("purchase")} actions={<>{can("purchase.view") && <Link to="/purchases" className="self-center text-brand hover:underline">{t("purchases")} →</Link>}<Button kind="primary" onClick={save} disabled={saving || rows.length === 0} kbd="Ctrl+S">{t("savePurchase")}</Button></>} />
       {msg && <Banner tone={msg.tone}>{msg.text}</Banner>}
 
       <section className="grid grid-cols-1 gap-3 rounded-xl border border-line bg-card p-4 md:grid-cols-4">
@@ -224,7 +226,7 @@ export function PurchasePage() {
             </ul>
           )}
         </div>
-        <Button onClick={() => navigate("/stock/items/new")} kbd="">{t("createMedicine")}</Button>
+        {can("item.edit") && <Button onClick={() => navigate("/stock/items/new")}>{t("createMedicine")}</Button>}
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-line bg-card">

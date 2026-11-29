@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useT } from "../i18n/I18nProvider";
 import { hasDatabase } from "../db";
+import { useAuth } from "../app/AuthContext";
 import { getPurchase, listPurchases, type PurchaseHeader } from "../db/ops";
 import { dbErrorKey } from "../db/errors";
 import { formatPaise } from "../lib/money";
@@ -14,6 +15,7 @@ import { DateRange, Table, showDate, td, tdR } from "../components/ListTools";
 
 export function PurchasesPage() {
   const { t } = useT();
+  const { can } = useAuth();
   const navigate = useNavigate();
   const [from, setFrom] = useState(() => isoDate(new Date(Date.now() - 30 * 86_400_000)));
   const [to, setTo] = useState(isoDate());
@@ -32,7 +34,7 @@ export function PurchasesPage() {
       <PageHeader title={t("purchases")} sub={`${active.length} · ${formatPaise(active.reduce((s, r) => s + r.total_paise, 0))}`}
         actions={<>
           <Button onClick={() => downloadCsv(`purchases-${from}-to-${to}.csv`, ["Supplier", "Bill no", "Bill date", "Taxable", "GST", "Total", "Status"], rows.map((r) => [r.supplier_name, r.supplier_bill_no, r.bill_date, rs(r.taxable_paise), rs(r.gst_paise), rs(r.total_paise), r.status]))}>{t("exportCsv")}</Button>
-          <Button kind="primary" onClick={() => navigate("/purchase")} kbd="F3">{t("purchase")}</Button>
+          {can("purchase.create") && <Button kind="primary" onClick={() => navigate("/purchase")} kbd="F3">{t("purchase")}</Button>}
         </>} />
       <DateRange from={from} to={to} onChange={(f, tt) => { setFrom(f); setTo(tt); }}>
         <button type="button" className="h-10 rounded-lg border border-line px-3 text-sm hover:border-brand" onClick={() => { const r = fyRange(isoDate()); setFrom(r.from); setTo(r.to); }}>FY</button>
@@ -60,6 +62,7 @@ type P = NonNullable<Awaited<ReturnType<typeof getPurchase>>>;
 export function PurchaseViewPage() {
   const { t } = useT();
   const { id } = useParams();
+  const { can } = useAuth();
   const pid = Number(id);
   const [data, setData] = useState<P | null | undefined>(undefined);
   const [cancelling, setCancelling] = useState(false);
@@ -90,7 +93,7 @@ export function PurchaseViewPage() {
   return (
     <div className="space-y-4">
       <PageHeader title={`${h.supplier_name} · ${h.supplier_bill_no}`} sub={`${showDate(h.bill_date)}${h.note ? " · " + h.note : ""}`}
-        actions={h.status === "ACTIVE" ? <Button onClick={() => setCancelling(!cancelling)}>{t("cancelPurchase")}</Button> : undefined} />
+        actions={h.status === "ACTIVE" && can("purchase.cancel") ? <Button onClick={() => setCancelling(!cancelling)}>{t("cancelPurchase")}</Button> : undefined} />
       {h.status === "CANCELLED" && <Banner tone="bad">{t("statusCancelled")}{h.cancel_reason ? ` — ${h.cancel_reason}` : ""}</Banner>}
       {msg && <Banner tone={msg.tone}>{msg.text}</Banner>}
       {cancelling && (

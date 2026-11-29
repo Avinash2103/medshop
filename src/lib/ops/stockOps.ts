@@ -27,7 +27,7 @@ export function planStockOut(p: {
   today: string;
 }): Batch {
   const b = new Batch();
-  b.add(`INSERT INTO returns (type, party_id, return_date, total_paise, note, user_id) VALUES ($1, $2, $3, $4, $5, 1)`, [
+  b.add(`INSERT INTO returns (type, party_id, return_date, total_paise, note, user_id) VALUES ($1, $2, $3, $4, $5, :uid)`, [
     p.type,
     p.supplierId,
     p.today,
@@ -42,7 +42,7 @@ export function planStockOut(p: {
       l.ratePaise,
       outValue(l),
     ]);
-    b.add(`INSERT INTO stock_moves (batch_id, qty_units, reason, ref_id, user_id) VALUES ($1, $2, $3, last_insert_rowid(), 1)`, [l.batchId, -l.qtyUnits, p.type]);
+    b.add(`INSERT INTO stock_moves (batch_id, qty_units, reason, ref_id, user_id) VALUES ($1, $2, $3, last_insert_rowid(), :uid)`, [l.batchId, -l.qtyUnits, p.type]);
   }
   if (p.type === "EXPIRY_RETURN" && p.supplierId && p.claimPaise > 0)
     b.add(
@@ -58,8 +58,8 @@ export function planAdjustment(p: { batchId: number; currentUnits: number; count
   const diff = p.countedUnits - p.currentUnits;
   if (diff === 0) return null;
   const b = new Batch();
-  b.add(`INSERT INTO stock_moves (batch_id, qty_units, reason, note, user_id) VALUES ($1, $2, 'ADJUSTMENT', $3, 1)`, [p.batchId, diff, p.reason.trim() || null]);
-  b.add(`INSERT INTO audit_log (user_id, action, entity, entity_id, old_value, new_value) VALUES (1, 'STOCK_ADJUST', 'batches', $1, $2, $3)`, [
+  b.add(`INSERT INTO stock_moves (batch_id, qty_units, reason, note, user_id) VALUES ($1, $2, 'ADJUSTMENT', $3, :uid)`, [p.batchId, diff, p.reason.trim() || null]);
+  b.add(`INSERT INTO audit_log (user_id, action, entity, entity_id, old_value, new_value) VALUES (:uid, 'STOCK_ADJUST', 'batches', $1, $2, $3)`, [
     p.batchId,
     JSON.stringify({ qty: p.currentUnits }),
     JSON.stringify({ qty: p.countedUnits, reason: p.reason }),

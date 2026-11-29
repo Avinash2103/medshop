@@ -8,6 +8,9 @@ export function dbErrorKey(e: unknown): { key: StringKey; raw: string } {
   const raw = e instanceof Error ? e.message : String(e);
   const rules: [RegExp, StringKey][] = [
     [/STOCK_NEGATIVE/, "errStockNegative"],
+    [/USER_LIMIT/, "errUserLimit"],
+    [/ADMIN_CANNOT_CHANGE|ONE_ADMIN_ONLY/, "errAdminChange"],
+    [/UNIQUE constraint failed: users\.username/, "errUsernameTaken"],
     [/RETURN_MORE_THAN_SOLD/, "errRETURN_MORE_THAN_SOLD"],
     [/ALREADY_CANCELLED/, "errALREADY_CANCELLED"],
     [/NOT_A_BACKUP/, "errNotBackup"],

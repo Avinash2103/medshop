@@ -1,7 +1,7 @@
 # MedShop — offline medical shop software
 
 Tauri 2 + React 19 + TypeScript + SQLite. Runs fully offline on Windows.
-**Prototype v1**: every daily feature of a retail pharmacy at a basic, working level.
+**Prototype v1.1**: every daily feature of a retail pharmacy at a basic, working level, with login and staff permissions.
 
 ## Windows पर setup (एक बार)
 
@@ -13,6 +13,33 @@ npm install
 npm run tauri dev     # development में app खोलें
 npm run tauri build   # दुकान के लिए installer: src-tauri/target/release/bundle/ में .msi और .exe
 ```
+
+## लॉगिन और यूज़र्स
+
+- **पहली बार खोलने पर:** एडमिन (मालिक) खाता बनाएँ — नाम, यूज़रनेम, पासवर्ड (कम से कम 6 अक्षर)। फिर एक **रिकवरी की** दिखेगी (जैसे `AD3V4-M49SA-JUM82-CQQMH`): इसे कागज़ पर लिख लें या प्रिंट कर लें। एडमिन पासवर्ड भूलने पर सिर्फ़ यही काम आएगी।
+- **हर बार खोलने पर:** लॉगिन स्क्रीन। नाम पर क्लिक करें, पासवर्ड डालें, Enter।
+- **एडमिन → यूज़र्स:** 5 तक स्टाफ़ यूज़र (पासवर्ड कम से कम 4 अक्षर, 4 अंकों का PIN चलेगा)। हर यूज़र के लिए टिक करें कि वह क्या कर सकता है; "काउंटर स्टाफ़", "फ़ार्मासिस्ट", "सब कुछ" से शुरुआत करें।
+- **जुड़ी हुई अनुमतियाँ अपने-आप:** जैसे "बिल रद्द करना" टिक करने पर "पुराने बिल देखना" भी चालू होता है; "पुराने बिल देखना" हटाने पर "रद्द करना" और "वापसी" भी हट जाते हैं।
+- **सिर्फ़ एडमिन:** सेटिंग्स, बैकअप / restore, यूज़र्स। एडमिन खाता कभी बंद नहीं हो सकता।
+- **सुरक्षा:** 5 बार गलत पासवर्ड → 1 मिनट लॉक। स्टाफ़ पासवर्ड भूले तो एडमिन नया दे। हर बिल, खरीद और स्टॉक बदलाव में दर्ज होता है कि किस यूज़र ने किया; लॉगिन और अनुमति बदलाव audit log में।
+- यूज़र हटाए नहीं जाते (उनके बिल रिकॉर्ड में रहते हैं), सिर्फ़ बंद होते हैं — बंद करने से 5 में से एक जगह खाली होती है।
+
+| अनुमति | किसके लिए ज़रूरी |
+| --- | --- |
+| बिल बनाना | — |
+| छूट / MRP से कम पर बेचना | बिल बनाना |
+| उधार बिल | बिल बनाना, ग्राहक-सप्लायर देखना |
+| पुराने बिल देखना, प्रिंट | — |
+| दवा वापसी / बिल रद्द | पुराने बिल देखना |
+| खरीद एंट्री | स्टॉक देखना, ग्राहक-सप्लायर देखना |
+| खरीद रद्द | खरीद देखना |
+| दवा जोड़ना/बदलना, स्टॉक गिनती से ठीक करना | स्टॉक देखना |
+| एक्सपायरी: वापसी / राइट-ऑफ़ | स्टॉक देखना, ग्राहक-सप्लायर देखना |
+| Excel से इम्पोर्ट | दवा जोड़ना/बदलना, ग्राहक-सप्लायर जोड़ना/बदलना |
+| ग्राहक-सप्लायर जोड़ना/बदलना, पैसे दर्ज करना | ग्राहक-सप्लायर देखना |
+| रिपोर्ट | — |
+
+> यह लॉगिन दुकान के स्टाफ़ के लिए है। Database file अभी encrypted नहीं है, इसलिए PC पर file तक पहुँच रखने वाला व्यक्ति उसे दूसरे tool से खोल सकता है। File encryption अगला कदम है।
 
 ## दुकान में रोज़ का काम
 
@@ -47,7 +74,7 @@ npm run tauri build   # दुकान के लिए installer: src-tauri/ta
 
 ## अभी नहीं है (feedback के बाद)
 
-User login / PIN और roles, distributor की purchase file import, barcode label print, WhatsApp बिल, एक से ज़्यादा counter (LAN), Tally export, e-invoice।
+Database file encryption, idle होने पर अपने-आप लॉक, distributor की purchase file import, barcode label print, WhatsApp बिल, एक से ज़्यादा counter (LAN), Tally export, e-invoice।
 
 ## Folder structure
 
@@ -55,6 +82,10 @@ User login / PIN और roles, distributor की purchase file import, barcode 
 src/
   App.tsx                 routes, settings, daily auto-backup
   app/SettingsContext     shop settings everywhere
+  app/AuthContext         logged-in user, login, can(permission)
+  lib/auth/               password.ts (PBKDF2, recovery key), permissions.ts (list + dependencies), userOps.ts (+ auth.test.ts)
+  pages/auth/             first-run admin setup, login, admin recovery
+  pages/UsersPage, AccountPage, components/Guard
   pages/                  Billing, Bills, BillView, Purchase, Purchases, Expiry, LowStock, Items, ItemEdit,
                           Parties (suppliers/customers + accounts), Import, Reports, Settings, Home
   components/             Form, ListTools, Print (print job), BillPrint (printed bill), Icons
@@ -64,7 +95,7 @@ src/
   lib/                    money.ts, stock.ts, gst.ts, csv.ts
   i18n/                   strings.ts, strings.sprint1.ts, strings.daily.ts (English / हिंदी / मराठी)
 src-tauri/
-  migrations/001…003      database schema; never edit an old file, add a new one
+  migrations/001…004      database schema; never edit an old file, add a new one (004 = users, 5-staff limit, one admin)
   src/batch.rs            run_batch: many statements in one transaction
   src/backup.rs           backup (VACUUM INTO), auto-backup, restore, reset
 templates/                import templates + sample files
@@ -80,8 +111,8 @@ templates/                import templates + sample files
 
 ## Tested
 
-- **68 automated tests** (`npm test`): पैसे / GST, import, और billing, purchase, return, cancel, expiry, adjustment, payment, सारी reports — असली SQLite database पर तीनों migrations के साथ।
-- **पूरे दिन का UI test** (Chrome में, असली SQLite पर): setup → import → खरीद → नकद / UPI / H1 / उधार बिल + प्रिंट → वापसी → रद्द → एक्सपायरी राइट-ऑफ़ → उधार वसूली → स्टॉक गिनती → सारी reports। 22/22 checks, हर बैच का स्टॉक उसकी movements के जोड़ के बराबर।
+- **81 automated tests** (`npm test`): पैसे / GST, import, और billing, purchase, return, cancel, expiry, adjustment, payment, सारी reports — असली SQLite database पर तीनों migrations के साथ।
+- **पूरे दिन का UI test** (Chrome में, असली SQLite पर): एडमिन बनाना + लॉगिन → setup → import → खरीद → नकद / UPI / H1 / उधार बिल + प्रिंट → वापसी → रद्द → एक्सपायरी राइट-ऑफ़ → उधार वसूली → स्टॉक गिनती → सारी reports → स्टाफ़ यूज़र बनाना → स्टाफ़ लॉगिन (सिर्फ़ अनुमति वाली screens, छूट / उधार बंद, बिल पर उसका नाम) → 5 गलत पासवर्ड पर लॉक → रिकवरी की से एडमिन पासवर्ड रीसेट → 5 यूज़र की सीमा। 45/45 checks, हर बैच का स्टॉक उसकी movements के जोड़ के बराबर।
 - 10,000 दवाओं पर खोज ≈ 1 ms।
 
 Windows पर अभी जाँचना बाकी: असली printer (थर्मल / A4), backup / restore / reset (Rust commands), installer।

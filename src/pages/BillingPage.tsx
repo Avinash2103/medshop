@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useT } from "../i18n/I18nProvider";
 import type { StringKey } from "../i18n/strings";
 import { useSettings } from "../app/SettingsContext";
+import { useAuth } from "../app/AuthContext";
 import { hasDatabase } from "../db";
 import { searchItems } from "../db/repo";
 import { findCustomers, getSale, itemBasics, quickAddCustomer, sellableBatches, type CustomerHit, type SellableBatch } from "../db/ops";
@@ -28,6 +29,8 @@ type PrintData = NonNullable<Awaited<ReturnType<typeof getSale>>>;
 export function BillingPage() {
   const { t } = useT();
   const { settings } = useSettings();
+  const { can } = useAuth();
+  const mayDiscount = can("bill.discount");
   const searchRef = useRef<HTMLInputElement>(null);
   const tableRef = useRef<HTMLTableSectionElement>(null);
 
@@ -295,14 +298,14 @@ export function BillingPage() {
       <section className="min-w-0 space-y-3">
         <div className="flex items-baseline justify-between">
           <h1 className="text-2xl font-semibold">{t("newBill")}</h1>
-          <Link to="/bills" className="text-brand hover:underline">{t("bills")} →</Link>
+          {can("bill.view") && <Link to="/bills" className="text-brand hover:underline">{t("bills")} →</Link>}
         </div>
         {leaveWarn && <Banner tone="warn">{t("unsavedBill")}</Banner>}
         {lastSaved && (
           <Banner tone="ok">
             {t("billSaved", { no: lastSaved.no })} ·{" "}
             <button type="button" className="underline" onClick={async () => setPrinting(await getSale(lastSaved.id))}>{t("print")}</button> ·{" "}
-            <Link className="underline" to={`/bills/${lastSaved.id}`}>{t("bills")}</Link>
+            {can("bill.view") && <Link className="underline" to={`/bills/${lastSaved.id}`}>{t("bills")}</Link>}
           </Banner>
         )}
         {notice && <Banner tone="warn">{notice}</Banner>}
@@ -414,13 +417,13 @@ export function BillingPage() {
                       )}
                     </td>
                     <td className="px-2 py-1.5">
-                      <RateInput value={l.ratePaise} max={l.mrpPaise} onChange={(v) => update(l.key, { ratePaise: v })} label={`${t("rate")} ${i + 1}`} />
+                      <RateInput value={l.ratePaise} max={l.mrpPaise} onChange={(v) => update(l.key, { ratePaise: v })} label={`${t("rate")} ${i + 1}`} disabled={!mayDiscount} />
                     </td>
                     <td className="px-2 py-1.5">
-                      <input data-line={l.key} data-field="disc" aria-label={`${t("colDisc")} ${i + 1}`} inputMode="decimal" value={l.discountBp ? String(l.discountBp / 100) : ""}
+                      <input data-line={l.key} data-field="disc" disabled={!mayDiscount} title={mayDiscount ? undefined : t("lockedPerm")} aria-label={`${t("colDisc")} ${i + 1}`} inputMode="decimal" value={l.discountBp ? String(l.discountBp / 100) : ""}
                         onChange={(e) => update(l.key, { discountBp: Math.round(Math.min(100, Number(e.target.value.replace(/[^\d.]/g, "")) || 0) * 100) })}
                         onKeyDown={(e) => lineKey(e, l)}
-                        className="h-9 w-full rounded-md border border-line px-2 text-right num focus:border-brand outline-none" />
+                        className="h-9 w-full rounded-md border border-line px-2 text-right num focus:border-brand outline-none disabled:bg-paper" />
                     </td>
                     <td className="num px-3 py-1.5 text-right font-medium">{formatPaise(totals.lines[i].amount)}</td>
                     <td className="px-1">
@@ -491,7 +494,7 @@ export function BillingPage() {
               <Field label={t("mobile")} htmlFor="cust-ph">
                 <TextInput id="cust-ph" inputMode="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value.replace(/[^\d+ ]/g, ""))} />
               </Field>
-              {customerQ.trim() && (
+              {customerQ.trim() && (can("party.edit") || can("bill.credit")) && (
                 <button type="button" onClick={saveCustomer} className="text-sm text-brand underline">{t("saveAsCustomer")}</button>
               )}
             </>
@@ -505,7 +508,7 @@ export function BillingPage() {
           <div>
             <div className="mb-1 text-sm font-medium">{t("payMode")}</div>
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("payMode")}>
-              {PAYMENT_MODES.map((m) => (
+              {PAYMENT_MODES.filter((m) => m !== "CREDIT" || can("bill.credit")).map((m) => (
                 <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)}
                   className={"h-10 rounded-lg border font-medium " + (mode === m ? "border-brand bg-brand text-white" : "border-line hover:border-brand")}>
                   {t(`pay${m}` as StringKey)}
@@ -513,6 +516,7 @@ export function BillingPage() {
               ))}
             </div>
           </div>
+          {mayDiscount && (
           <div className="flex items-end gap-2">
             <Field label={t("billDiscount")} htmlFor="bdisc" className="flex-1">
               <TextInput id="bdisc" inputMode="decimal" value={billDisc} onChange={(e) => setBillDisc(e.target.value.replace(/[^\d.]/g, ""))}
@@ -520,6 +524,7 @@ export function BillingPage() {
             </Field>
             <Button onClick={applyBillDiscount}>{t("apply")}</Button>
           </div>
+          )}
         </section>
 
         <section className="rounded-xl border border-line bg-card p-4">
@@ -580,13 +585,14 @@ function Line({ label, value, quiet }: { label: string; value: string; quiet?: b
 }
 
 /** Rupee input that keeps its own text while typing and never goes above MRP. */
-function RateInput({ value, max, onChange, label }: { value: number; max: number; onChange: (v: number) => void; label: string }) {
+function RateInput({ value, max, onChange, label, disabled }: { value: number; max: number; onChange: (v: number) => void; label: string; disabled?: boolean }) {
   const [text, setText] = useState((value / 100).toFixed(2));
   useEffect(() => setText((value / 100).toFixed(2)), [value]);
   return (
     <input
       aria-label={label}
       inputMode="decimal"
+      disabled={disabled}
       value={text}
       onChange={(e) => setText(e.target.value.replace(/[^\d.]/g, ""))}
       onBlur={() => {
@@ -594,7 +600,7 @@ function RateInput({ value, max, onChange, label }: { value: number; max: number
         onChange(p);
         setText((p / 100).toFixed(2));
       }}
-      className="h-9 w-full rounded-md border border-line px-2 text-right num outline-none focus:border-brand"
+      className="h-9 w-full rounded-md border border-line px-2 text-right num outline-none focus:border-brand disabled:bg-paper disabled:text-ink-soft"
     />
   );
 }

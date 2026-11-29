@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useT } from "../i18n/I18nProvider";
 import type { StringKey } from "../i18n/strings";
 import { hasDatabase } from "../db";
+import { useAuth } from "../app/AuthContext";
 import { listSales, type SaleHeader } from "../db/ops";
 import { formatPaise } from "../lib/money";
 import { isoDate } from "../lib/stock";
@@ -14,6 +15,7 @@ import { DateRange, Table, showDate, td, tdR } from "../components/ListTools";
 export function BillsPage() {
   const { t } = useT();
   const navigate = useNavigate();
+  const { can } = useAuth();
   const [from, setFrom] = useState(isoDate());
   const [to, setTo] = useState(isoDate());
   const [q, setQ] = useState("");
@@ -42,7 +44,7 @@ export function BillsPage() {
   return (
     <div className="space-y-4">
       <PageHeader title={t("bills")} sub={`${active.length} · ${formatPaise(sum)}`}
-        actions={<><Button onClick={exportCsv}>{t("exportCsv")}</Button><Button kind="primary" onClick={() => navigate("/bill")} kbd="F2">{t("newBill")}</Button></>} />
+        actions={<><Button onClick={exportCsv}>{t("exportCsv")}</Button>{can("bill.create") && <Button kind="primary" onClick={() => navigate("/bill")} kbd="F2">{t("newBill")}</Button>}</>} />
       <DateRange from={from} to={to} onChange={(f, tt) => { setFrom(f); setTo(tt); }}>
         <input id="bills-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("searchBills")} aria-label={t("searchBills")} className={inputCls + " w-72"} />
       </DateRange>

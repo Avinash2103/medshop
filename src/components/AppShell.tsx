@@ -1,4 +1,6 @@
-import { Link, Outlet } from "react-router-dom";
+import { Link, Outlet, useNavigate } from "react-router-dom";
+import { useAuth } from "../app/AuthContext";
+import { canLeave } from "../hooks/leaveGuard";
 import { useT } from "../i18n/I18nProvider";
 import { LANGS, type Lang } from "../i18n/strings";
 import { useGlobalShortcuts } from "../hooks/useShortcuts";
@@ -7,6 +9,8 @@ import { hasDatabase } from "../db";
 
 export function AppShell({ shopName }: { shopName: string }) {
   const { t, lang, setLang } = useT();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   useGlobalShortcuts();
 
   const today = new Intl.DateTimeFormat(lang === "en" ? "en-IN" : `${lang}-IN`, {
@@ -24,7 +28,20 @@ export function AppShell({ shopName }: { shopName: string }) {
           <span className="text-lg font-semibold text-ink">{shopName || t("appName")}</span>
         </Link>
         <span className="text-sm text-ink-soft">{today}</span>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-3">
+          {user && (
+            <>
+              <Link to="/account" className="text-sm hover:underline" title={t("myAccount")}>
+                <span className="font-medium">{user.displayName}</span>{" "}
+                <span className="text-ink-soft">· {user.isAdmin ? t("roleAdmin") : t("roleStaff")}</span>
+              </Link>
+              {user.isAdmin && <Link to="/users" className="text-sm text-brand hover:underline">{t("users")}</Link>}
+              <button type="button" className="rounded-md border border-line px-3 py-1 text-sm hover:border-brand"
+                onClick={() => { if (canLeave()) { navigate("/"); logout(); } }}>
+                {t("logout")}
+              </button>
+            </>
+          )}
           <label htmlFor="lang" className="text-sm text-ink-soft">
             {t("language")}
           </label>
