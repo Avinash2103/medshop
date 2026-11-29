@@ -5,6 +5,7 @@
 
 import { en1, hi1, mr1 } from "./strings.sprint1";
 import { enD, hiD, mrD } from "./strings.daily";
+import { enA, hiA, mrA } from "./strings.auth";
 
 const en0 = {
   appName: "MedShop",
@@ -46,7 +47,7 @@ const en0 = {
   dbError: "Could not open the database: {msg}",
 };
 
-const en = { ...en0, ...en1, ...enD };
+const en = { ...en0, ...en1, ...enD, ...enA };
 export type StringKey = keyof typeof en;
 type Dict0 = Record<keyof typeof en0, string>;
 
@@ -130,8 +131,8 @@ const mr0: Dict0 = {
   dbError: "डेटाबेस उघडला नाही: {msg}",
 };
 
-const hi = { ...hi0, ...hi1, ...hiD };
-const mr = { ...mr0, ...mr1, ...mrD };
+const hi = { ...hi0, ...hi1, ...hiD, ...hiA };
+const mr = { ...mr0, ...mr1, ...mrD, ...mrA };
 
 export const dictionaries = { en, hi, mr } as const;
 export type Lang = keyof typeof dictionaries;

@@ -79,7 +79,7 @@ export function planPurchase(p: PurchaseInput): Batch {
   const b = new Batch();
   b.add(
     `INSERT INTO purchases (supplier_id, supplier_bill_no, bill_date, taxable_paise, gst_paise, total_paise, note, user_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 1)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, :uid)`,
     [p.supplierId, p.supplierBillNo.trim(), p.billDate, t.taxable, t.gst, t.total, p.note.trim() || null],
   );
   p.lines.forEach((l, i) => {
@@ -97,7 +97,7 @@ export function planPurchase(p: PurchaseInput): Batch {
       [...key, l.qtyUnits, l.freeUnits, l.ratePaise, l.discountBp, l.gstBp, a.taxable, a.gst],
     );
     b.add(
-      `INSERT INTO stock_moves (batch_id, qty_units, reason, ref_id, user_id) VALUES (${BATCH_ID}, $5, 'PURCHASE', last_insert_rowid(), 1)`,
+      `INSERT INTO stock_moves (batch_id, qty_units, reason, ref_id, user_id) VALUES (${BATCH_ID}, $5, 'PURCHASE', last_insert_rowid(), :uid)`,
       [...key, l.qtyUnits + l.freeUnits],
     );
   });
@@ -115,7 +115,7 @@ export function planCancelPurchase(p: { purchaseId: number; reason: string; toda
   b.add(`UPDATE purchases SET status = 'CANCELLED', cancel_reason = $2 WHERE id = $1`, [p.purchaseId, p.reason.trim() || null]);
   b.add(
     `INSERT INTO stock_moves (batch_id, qty_units, reason, ref_id, note, user_id)
-     SELECT batch_id, -(qty_units + free_units), 'PURCHASE_RETURN', id, 'Purchase cancelled', 1
+     SELECT batch_id, -(qty_units + free_units), 'PURCHASE_RETURN', id, 'Purchase cancelled', :uid
      FROM purchase_lines WHERE purchase_id = $1 AND qty_units + free_units > 0`,
     [p.purchaseId],
   );
@@ -124,7 +124,7 @@ export function planCancelPurchase(p: { purchaseId: number; reason: string; toda
      SELECT $2, 'SUPPLIER', supplier_id, total_paise, 'PURCHASE_CANCEL', id, 'Purchase cancelled' FROM purchases WHERE id = $1`,
     [p.purchaseId, p.today],
   );
-  b.add(`INSERT INTO audit_log (user_id, action, entity, entity_id, new_value) VALUES (1, 'PURCHASE_CANCEL', 'purchases', $1, $2)`, [
+  b.add(`INSERT INTO audit_log (user_id, action, entity, entity_id, new_value) VALUES (:uid, 'PURCHASE_CANCEL', 'purchases', $1, $2)`, [
     p.purchaseId,
     JSON.stringify({ reason: p.reason }),
   ]);

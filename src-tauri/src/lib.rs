@@ -27,6 +27,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/003_daily_ops.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 4,
+            description: "login, users and permissions",
+            sql: include_str!("../migrations/004_users_and_access.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

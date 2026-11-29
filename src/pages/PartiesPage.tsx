@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useT } from "../i18n/I18nProvider";
 import { hasDatabase } from "../db";
+import { useAuth } from "../app/AuthContext";
 import { listParties, saveParty, type Party, type PartyForm, type PartyTable } from "../db/masters";
 import { dbErrorKey } from "../db/errors";
 import { formatPaise } from "../lib/money";
@@ -44,6 +45,8 @@ export function PartiesPage({ table }: { table: PartyTable }) {
   const [showErrors, setShowErrors] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const party = isSupplier ? "SUPPLIER" : "CUSTOMER";
+  const { can } = useAuth();
+  const mayEdit = can("party.edit");
   const [balance, setBalance] = useState(0);
   const [ledger, setLedger] = useState<LedgerRow[]>([]);
   const [payAmt, setPayAmt] = useState("");
@@ -113,6 +116,7 @@ export function PartiesPage({ table }: { table: PartyTable }) {
   }
 
   async function save() {
+    if (!mayEdit) return;
     setShowErrors(true);
     if (nameMissing || gstinBad || !hasDatabase()) return;
     try {
@@ -128,14 +132,14 @@ export function PartiesPage({ table }: { table: PartyTable }) {
     }
   }
 
-  const { onFormKeyDown, leaveWarning } = useFormKeys({ dirty, onSave: save });
+  const { onFormKeyDown, leaveWarning } = useFormKeys({ dirty: dirty && mayEdit, onSave: save });
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.altKey && (e.key === "n" || e.key === "N")) {
+      if (e.altKey && (e.key === "n" || e.key === "N") && mayEdit) {
         e.preventDefault();
         pick(null);
-      } else if (e.altKey && (e.key === "i" || e.key === "I")) {
+      } else if (e.altKey && (e.key === "i" || e.key === "I") && can("import.data")) {
         e.preventDefault();
         navigate("/import");
       }
@@ -153,12 +157,16 @@ export function PartiesPage({ table }: { table: PartyTable }) {
         sub={t("partiesCount", { n: rows.length })}
         actions={
           <>
-            <Button onClick={() => navigate("/import")} kbd="Alt+I">
-              {t("importData")}
-            </Button>
-            <Button kind="primary" onClick={() => pick(null)} kbd="Alt+N">
-              {isSupplier ? t("newSupplier") : t("newCustomer")}
-            </Button>
+            {can("import.data") && (
+              <Button onClick={() => navigate("/import")} kbd="Alt+I">
+                {t("importData")}
+              </Button>
+            )}
+            {mayEdit && (
+              <Button kind="primary" onClick={() => pick(null)} kbd="Alt+N">
+                {isSupplier ? t("newSupplier") : t("newCustomer")}
+              </Button>
+            )}
           </>
         }
       />
@@ -200,7 +208,9 @@ export function PartiesPage({ table }: { table: PartyTable }) {
             {error && <Banner tone="bad">{error}</Banner>}
             {savedMsg && <Banner tone="ok">{t("saved")}</Banner>}
           </div>
-          <form onKeyDown={onFormKeyDown} onSubmit={(e) => e.preventDefault()} className="grid grid-cols-2 gap-4 rounded-xl border border-line bg-card p-5">
+          {!mayEdit && <div className="mb-3"><Banner tone="info">{t("readOnly")}</Banner></div>}
+          {(mayEdit || selected) && <form onKeyDown={onFormKeyDown} onSubmit={(e) => e.preventDefault()} className="rounded-xl border border-line bg-card p-5">
+          <fieldset disabled={!mayEdit} className="grid grid-cols-2 gap-4">
             <Field label={t("fPartyName")} htmlFor="pname" required className="col-span-2" error={showErrors && nameMissing ? t("imp_NAME_MISSING") : null}>
               <TextInput id="pname" ref={nameRef} value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={120} aria-invalid={showErrors && nameMissing} />
             </Field>
@@ -225,12 +235,15 @@ export function PartiesPage({ table }: { table: PartyTable }) {
             <Field label={t("fOpening")} htmlFor="popen" hint={isSupplier ? t("openingHintSupplier") : t("openingHintCustomer")}>
               <TextInput id="popen" inputMode="decimal" value={form.openingRupees} onChange={(e) => set("openingRupees", e.target.value.replace(/[^\d.]/g, ""))} />
             </Field>
-            <div className="col-span-2 flex justify-end">
-              <Button kind="primary" onClick={save} kbd="Ctrl+S">
-                {t("save")}
-              </Button>
-            </div>
-          </form>
+            {mayEdit && (
+              <div className="col-span-2 flex justify-end">
+                <Button kind="primary" onClick={save} kbd="Ctrl+S">
+                  {t("save")}
+                </Button>
+              </div>
+            )}
+          </fieldset>
+          </form>}
 
           {selected && (
             <div className="mt-4 space-y-3 rounded-xl border border-line bg-card p-5">
@@ -239,7 +252,7 @@ export function PartiesPage({ table }: { table: PartyTable }) {
                 <span className={"num text-2xl font-bold " + (balance > 0 ? "text-warn" : "text-ok")}>{formatPaise(balance)}</span>
               </div>
               {payMsg && <Banner tone="ok">{payMsg}</Banner>}
-              <div className="flex flex-wrap items-end gap-2">
+              {can("payment.record") && <div className="flex flex-wrap items-end gap-2">
                 <Field label={t("amount")} htmlFor="pay-amt">
                   <TextInput id="pay-amt" inputMode="decimal" value={payAmt} onChange={(e) => setPayAmt(e.target.value.replace(/[^\d.]/g, ""))} className="w-32" />
                 </Field>
@@ -252,7 +265,7 @@ export function PartiesPage({ table }: { table: PartyTable }) {
                   <TextInput id="pay-note" value={payNote} onChange={(e) => setPayNote(e.target.value)} className="w-44" />
                 </Field>
                 <Button kind="primary" onClick={pay} disabled={!(Number(payAmt) > 0)}>{isSupplier ? t("makePayment") : t("receivePayment")}</Button>
-              </div>
+              </div>}
               <h3 className="pt-2 text-sm font-semibold text-ink-soft">{t("accountTitle")}</h3>
               {ledger.length === 0 ? (
                 <p className="text-sm text-ink-soft">{t("noEntries")}</p>

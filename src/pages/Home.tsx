@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "
 import { Link } from "react-router-dom";
 import { useT } from "../i18n/I18nProvider";
 import { useSettings } from "../app/SettingsContext";
+import { useAuth } from "../app/AuthContext";
 import type { StringKey } from "../i18n/strings";
 import { hasDatabase } from "../db";
 import { getDashboardCounts, searchItems } from "../db/repo";
@@ -40,6 +41,7 @@ const TILES: Tile[] = [
 export function Home({ nearDays }: { nearDays: number }) {
   const { t } = useT();
   const { settings } = useSettings();
+  const { can, canOpen, user } = useAuth();
   const [counts, setCounts] = useState<DashboardCounts | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,13 +54,13 @@ export function Home({ nearDays }: { nearDays: number }) {
 
   return (
     <div className="space-y-6">
-      {settings.setup_done !== "1" && hasDatabase() && (
+      {settings.setup_done !== "1" && hasDatabase() && user?.isAdmin && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warn/30 bg-warn-soft px-5 py-3 text-warn">
           <span>{t("setupBanner")}</span>
           <Link to="/settings" className="rounded-lg bg-warn px-4 py-2 font-medium text-white">{t("openSettings")}</Link>
         </div>
       )}
-      <ItemSearch />
+      {(can("stock.view") || can("bill.create")) && <ItemSearch />}
 
       {error && (
         <p role="alert" className="rounded-lg bg-bad-soft px-4 py-3 text-bad">
@@ -67,36 +69,36 @@ export function Home({ nearDays }: { nearDays: number }) {
       )}
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Summary">
-        <Stat
+        {can("reports.view") && <Stat
           label={t("todaySale")}
           value={counts ? formatPaise(counts.today_sale_paise) : "—"}
           sub={counts ? t("bills", { n: counts.today_bills }) : ""}
-        />
-        <Stat
+        />}
+        {can("stock.view") && <><Stat
           label={t("nearExpiry", { n: nearDays })}
           value={counts ? String(counts.near_expiry_batches) : "—"}
           sub={t("batches")}
           tone={counts && counts.near_expiry_batches > 0 ? "warn" : undefined}
-          to="/expiry"
+          to={canOpen("/expiry") ? "/expiry" : undefined}
         />
         <Stat
           label={t("expiredInStock")}
           value={counts ? String(counts.expired_in_stock) : "—"}
           sub={t("batches")}
           tone={counts && counts.expired_in_stock > 0 ? "bad" : undefined}
-          to="/expiry"
+          to={canOpen("/expiry") ? "/expiry" : undefined}
         />
         <Stat
           label={t("lowStock")}
           value={counts ? String(counts.low_stock_items) : "—"}
           sub={t("items")}
           tone={counts && counts.low_stock_items > 0 ? "warn" : undefined}
-          to="/low-stock"
-        />
+          to={canOpen("/low-stock") ? "/low-stock" : undefined}
+        /></>}
       </section>
 
       <nav className="grid grid-cols-2 gap-4 lg:grid-cols-3" aria-label="Main">
-        {TILES.map(({ to, key, title, desc, Icon, primary }) => (
+        {TILES.filter((tile) => canOpen(tile.to)).map(({ to, key, title, desc, Icon, primary }) => (
           <Link
             key={to}
             to={to}
@@ -131,7 +133,7 @@ export function Home({ nearDays }: { nearDays: number }) {
           {t("mastersTitle")}
         </h2>
         <div className="flex flex-wrap gap-2">
-          {MASTER_LINKS.map((l) => (
+          {MASTER_LINKS.filter((l) => canOpen(l.to)).map((l) => (
             <Link key={l.to} to={l.to} className="rounded-lg border border-line px-4 py-2 font-medium text-brand hover:border-brand hover:bg-brand-soft">
               {t(l.label)}
             </Link>

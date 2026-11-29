@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { useT } from "../i18n/I18nProvider";
 import type { StringKey } from "../i18n/strings";
 import { useSettings } from "../app/SettingsContext";
+import { useAuth } from "../app/AuthContext";
 import { hasDatabase } from "../db";
 import { getSale } from "../db/ops";
 import { dbErrorKey } from "../db/errors";
@@ -20,6 +21,7 @@ type Bill = NonNullable<Awaited<ReturnType<typeof getSale>>>;
 export function BillViewPage() {
   const { t } = useT();
   const { settings } = useSettings();
+  const { can } = useAuth();
   const { id } = useParams();
   const saleId = Number(id);
   const [bill, setBill] = useState<Bill | null | undefined>(undefined);
@@ -65,12 +67,12 @@ export function BillViewPage() {
     <div className="space-y-4">
       <PageHeader
         title={`${t("billNo")} ${h.bill_no}`}
-        sub={`${showDate(h.bill_date)} ${h.bill_time.slice(0, 5)} · ${t(`pay${h.payment_mode}` as StringKey)}${h.customer_name ? " · " + h.customer_name : ""}`}
+        sub={`${showDate(h.bill_date)} ${h.bill_time.slice(0, 5)} · ${t(`pay${h.payment_mode}` as StringKey)}${h.customer_name ? " · " + h.customer_name : ""}${h.user_name ? " · " + t("billedBy", { name: h.user_name }) : ""}`}
         actions={
           <>
             <Button onClick={() => setPrinting(true)}>{t("print")}</Button>
-            {active && <Button onClick={() => setMode(mode === "return" ? "view" : "return")}>{t("returnItems")}</Button>}
-            {active && <Button onClick={() => setMode(mode === "cancel" ? "view" : "cancel")}>{t("cancelBill")}</Button>}
+            {active && can("bill.return") && <Button onClick={() => setMode(mode === "return" ? "view" : "return")}>{t("returnItems")}</Button>}
+            {active && can("bill.cancel") && <Button onClick={() => setMode(mode === "cancel" ? "view" : "cancel")}>{t("cancelBill")}</Button>}
           </>
         }
       />
@@ -144,7 +146,7 @@ export function BillViewPage() {
               <Select value={refundMode} onChange={(e) => setRefundMode(e.target.value as PaymentMode)} className="w-64">
                 <option value="CASH">{t("payCASH")}</option>
                 <option value="UPI">{t("payUPI")}</option>
-                {h.customer_id && <option value="CREDIT">{t("refundCredit")}</option>}
+                {h.customer_id && can("payment.record") && <option value="CREDIT">{t("refundCredit")}</option>}
               </Select>
             </label>
             <Button kind="primary" disabled={retLines.length === 0}

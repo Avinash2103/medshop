@@ -141,11 +141,11 @@ export const SALE_SQL = {
            payment_mode, taxable_paise, gst_paise, discount_paise, round_off_paise, total_paise, user_id)
          VALUES ($1 || printf('%06d', (SELECT COALESCE(MAX(CAST(substr(bill_no, length($1) + 1) AS INTEGER)), 0) + 1
                                        FROM sales WHERE substr(bill_no, 1, length($1)) = $1)),
-                 $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 1)`,
+                 $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, :uid)`,
   line: `INSERT INTO sale_lines (sale_id, batch_id, qty_units, mrp_paise, rate_paise, discount_bp, gst_rate_bp,
            taxable_paise, gst_paise, amount_paise)
          VALUES ((SELECT MAX(id) FROM sales), $1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-  move: `INSERT INTO stock_moves (batch_id, qty_units, reason, ref_id, user_id) VALUES ($1, $2, 'SALE', last_insert_rowid(), 1)`,
+  move: `INSERT INTO stock_moves (batch_id, qty_units, reason, ref_id, user_id) VALUES ($1, $2, 'SALE', last_insert_rowid(), :uid)`,
   register: `INSERT INTO schedule_register (sale_line_id, schedule, entry_date, prescriber_name, prescriber_address,
                patient_name, patient_address, rx_no)
              VALUES ((SELECT MAX(id) FROM sale_lines), $1, $2, $3, $4, $5, $6, $7)`,
@@ -198,7 +198,7 @@ export function planCancelSale(p: { saleId: number; reason: string; today: strin
   // If the UPDATE did nothing (returns exist), this inserts nothing either.
   b.add(
     `INSERT INTO stock_moves (batch_id, qty_units, reason, ref_id, note, user_id)
-     SELECT sl.batch_id, sl.qty_units, 'SALE_CANCEL', sl.id, 'Bill cancelled', 1
+     SELECT sl.batch_id, sl.qty_units, 'SALE_CANCEL', sl.id, 'Bill cancelled', :uid
      FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id
      WHERE sl.sale_id = $1 AND s.status = 'CANCELLED' AND s.cancelled_at IS NOT NULL
        AND NOT EXISTS (SELECT 1 FROM stock_moves m WHERE m.reason = 'SALE_CANCEL' AND m.ref_id = sl.id)`,
@@ -211,7 +211,7 @@ export function planCancelSale(p: { saleId: number; reason: string; today: strin
       [p.today, p.creditCustomerId, p.totalPaise, p.saleId],
     );
   b.add(
-    `INSERT INTO audit_log (user_id, action, entity, entity_id, new_value) VALUES (1, 'SALE_CANCEL', 'sales', $1, $2)`,
+    `INSERT INTO audit_log (user_id, action, entity, entity_id, new_value) VALUES (:uid, 'SALE_CANCEL', 'sales', $1, $2)`,
     [p.saleId, JSON.stringify({ reason: p.reason })],
   );
   return b;
@@ -238,7 +238,7 @@ export function planSaleReturn(p: {
   const b = new Batch();
   b.add(
     `INSERT INTO returns (type, ref_sale_id, party_id, return_date, total_paise, refund_mode, note, user_id)
-     VALUES ('SALE_RETURN', $1, $2, $3, $4, $5, $6, 1)`,
+     VALUES ('SALE_RETURN', $1, $2, $3, $4, $5, $6, :uid)`,
     [p.saleId, p.customerId, p.today, total, p.refundMode, p.note.trim() || null],
   );
   for (const l of p.lines) {
@@ -249,7 +249,7 @@ export function planSaleReturn(p: {
       l.ratePaise,
       l.amountPaise,
     ]);
-    b.add(`INSERT INTO stock_moves (batch_id, qty_units, reason, ref_id, user_id) VALUES ($1, $2, 'SALE_RETURN', last_insert_rowid(), 1)`, [l.batchId, l.qtyUnits]);
+    b.add(`INSERT INTO stock_moves (batch_id, qty_units, reason, ref_id, user_id) VALUES ($1, $2, 'SALE_RETURN', last_insert_rowid(), :uid)`, [l.batchId, l.qtyUnits]);
   }
   if (p.refundMode === "CREDIT" && p.customerId)
     b.add(
